@@ -1,7 +1,7 @@
 import { useColorScheme } from 'nativewind';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { Pressable } from '@/components/ui/';
 import { Actionsheet, ActionsheetBackdrop, ActionsheetContent, ActionsheetDragIndicator, ActionsheetDragIndicatorWrapper, ActionsheetItem, ActionsheetItemText } from '@/components/ui/actionsheet';
@@ -33,7 +33,7 @@ export const HeaderRightMenuButton: React.FC<HeaderRightMenuButtonProps> = ({ ca
     // The Pressable fills the wrapper from the stylesheet too: NativeWind's rem is 14px, so a
     // `size-10` class comes out at 35pt and leaves the icon off-centre in the glass.
     <View style={styles.headerButton} collapsable={false}>
-      <Pressable onPressIn={onPress} testID="kebab-menu-button" style={styles.headerButtonPressable}>
+      <Pressable onPressIn={Platform.OS === 'web' ? undefined : onPress} onPress={Platform.OS === 'web' ? onPress : undefined} testID="kebab-menu-button" style={styles.headerButtonPressable}>
         {/* lucide icons draw with `stroke="currentColor"`, which react-native-svg resolves
             to black — a `className` text colour never reaches them. */}
         <MoreVerticalIcon size={24} color={colorScheme === 'dark' ? '#d1d5db' : '#374151'} />

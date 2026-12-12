@@ -2,8 +2,8 @@ import { useColorScheme } from 'nativewind';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, ScrollView, StyleSheet } from 'react-native';
-import WebView from 'react-native-webview';
 
+import WebView from '@/components/common/content-webview';
 import { Loading } from '@/components/common/loading';
 import { ProtectedText } from '@/components/data-protection/protected-text';
 import { Badge } from '@/components/ui/badge';

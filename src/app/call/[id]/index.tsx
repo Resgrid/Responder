@@ -6,7 +6,6 @@ import { useColorScheme } from 'nativewind';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import WebView from 'react-native-webview';
 
 import { ActivityLinkMarker } from '@/components/calls/activity-link-marker';
 import { CallDetailActionSheetPanel, HeaderRightMenuButton, useCallDetailMenu } from '@/components/calls/call-detail-menu';
@@ -17,6 +16,7 @@ import { CallSiteInfoTabPanel } from '@/components/calls/call-site-info-tab-pane
 import { CloseCallBottomSheet } from '@/components/calls/close-call-bottom-sheet';
 import { LocationHistoryPanel } from '@/components/calls/location-history-panel';
 import { CheckInTabPanel } from '@/components/check-in/check-in-tab-panel';
+import WebView from '@/components/common/content-webview';
 import { HeaderBackButton } from '@/components/common/header-back-button';
 import { Loading } from '@/components/common/loading';
 import ZeroState from '@/components/common/zero-state';

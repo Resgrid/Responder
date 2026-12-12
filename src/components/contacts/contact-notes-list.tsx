@@ -3,8 +3,8 @@ import { useColorScheme } from 'nativewind';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, ScrollView, StyleSheet } from 'react-native';
-import { WebView } from 'react-native-webview';
 
+import { WebView } from '@/components/common/content-webview';
 import { useAnalytics } from '@/hooks/use-analytics';
 import { parseDateISOString } from '@/lib/utils';
 import { type ContactNoteResultData } from '@/models/v4/contacts/contactNoteResultData';

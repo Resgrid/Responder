@@ -24,6 +24,7 @@ const zustandSubpathMap = {
 };
 const defaultResolveRequest = config.resolver.resolveRequest;
 const webModuleStubs = {
+  '@rnmapbox/maps': path.resolve(__dirname, 'src/stubs/rnmapbox-maps.web.tsx'),
   'react-native-ble-manager': path.resolve(__dirname, 'src/stubs/react-native-ble-manager.web.ts'),
   '@livekit/react-native': path.resolve(__dirname, 'src/stubs/livekit-react-native.web.ts'),
   '@livekit/react-native-webrtc': path.resolve(__dirname, 'src/stubs/livekit-react-native-webrtc.web.ts'),

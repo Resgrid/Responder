@@ -1,8 +1,8 @@
 import { useColorScheme } from 'nativewind';
 import React, { useCallback, useEffect } from 'react';
 import { StyleSheet } from 'react-native';
-import WebView from 'react-native-webview';
 
+import WebView from '@/components/common/content-webview';
 import { Calendar, Tag, X } from '@/components/ui/lucide-icons';
 import { useAnalytics } from '@/hooks/use-analytics';
 import { formatDateForDisplay, parseDateISOString, stripHtmlTags } from '@/lib/utils';

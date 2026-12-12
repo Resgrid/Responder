@@ -4,7 +4,7 @@ import { type Href, useFocusEffect, useRouter } from 'expo-router';
 import { useColorScheme } from 'nativewind';
 import React, { useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 
 import { BackgroundGeolocationItem } from '@/components/settings/background-geolocation-item';
 import { BluetoothDeviceItem } from '@/components/settings/bluetooth-device-item';
@@ -16,7 +16,9 @@ import { RealtimeGeolocationItem } from '@/components/settings/realtime-geolocat
 import { ServerUrlBottomSheet } from '@/components/settings/server-url-bottom-sheet';
 import { ThemeItem } from '@/components/settings/theme-item';
 import { FocusAwareStatusBar, ScrollView } from '@/components/ui';
+import { AlertDialog, AlertDialogBackdrop, AlertDialogBody, AlertDialogContent, AlertDialogFooter, AlertDialogHeader } from '@/components/ui/alert-dialog';
 import { Box } from '@/components/ui/box';
+import { Button, ButtonText } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Heading } from '@/components/ui/heading';
 import { Text } from '@/components/ui/text';
@@ -70,6 +72,7 @@ export default function Settings() {
   const [showLoginInfo, setShowLoginInfo] = React.useState(false);
   const { login, status, isAuthenticated } = useAuth();
   const [showServerUrl, setShowServerUrl] = React.useState(false);
+  const [showWebLogout, setShowWebLogout] = React.useState(false);
   const [showUnitSelection, setShowUnitSelection] = React.useState(false);
   // The sign-out in progress, so a second request joins it instead of starting another or racing past it
   const logoutInFlightRef = useRef<Promise<void> | null>(null);
@@ -144,6 +147,13 @@ export default function Settings() {
     trackEvent('settings_logout_pressed', {
       timestamp: new Date().toISOString(),
     });
+
+    // React Native Alert has no web implementation. Render its original source
+    // title, message, button labels and callbacks through the app's dialog UI.
+    if (Platform.OS === 'web') {
+      setShowWebLogout(true);
+      return;
+    }
 
     Alert.alert(t('settings.logout_confirm_title'), t('settings.logout_confirm_message'), [
       {
@@ -254,6 +264,45 @@ export default function Settings() {
 
       <LoginInfoBottomSheet isOpen={showLoginInfo} onClose={() => setShowLoginInfo(false)} onSubmit={handleLoginInfoSubmit} />
       <ServerUrlBottomSheet isOpen={showServerUrl} onClose={() => setShowServerUrl(false)} onBeforeUrlChange={handleServerUrlChanged} />
+      {Platform.OS === 'web' ? (
+        <AlertDialog
+          isOpen={showWebLogout}
+          onClose={() => {
+            setShowWebLogout(false);
+            handleLogoutCancel();
+          }}
+        >
+          <AlertDialogBackdrop />
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <Heading>{t('settings.logout_confirm_title')}</Heading>
+            </AlertDialogHeader>
+            <AlertDialogBody>
+              <Text>{t('settings.logout_confirm_message')}</Text>
+            </AlertDialogBody>
+            <AlertDialogFooter>
+              <Button
+                variant="outline"
+                onPress={() => {
+                  setShowWebLogout(false);
+                  handleLogoutCancel();
+                }}
+              >
+                <ButtonText>{t('settings.logout_confirm_cancel')}</ButtonText>
+              </Button>
+              <Button
+                action="negative"
+                onPress={() => {
+                  setShowWebLogout(false);
+                  void handleLogoutConfirm();
+                }}
+              >
+                <ButtonText>{t('settings.logout_confirm_yes')}</ButtonText>
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      ) : null}
     </Box>
   );
 }

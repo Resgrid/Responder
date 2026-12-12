@@ -1,3 +1,4 @@
+import { randomUUID } from 'expo-crypto';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronRight, CloudOff } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -24,7 +25,7 @@ import { useRecordsStore } from '@/stores/records/store';
 // Contextual create: pick a definition the server offered for this context, then author it. The
 // catalog is the only source of what may be started here — nothing is inferred locally.
 
-const clientId = () => `draft-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+const clientId = () => randomUUID();
 
 export default function NewRecordScreen() {
   const { t } = useTranslation();

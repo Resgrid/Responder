@@ -57,7 +57,7 @@ export default function RecordScreen() {
       const response = await getRecord(id);
       const loaded = response?.Data ?? null;
       setRecord(loaded);
-      setValues(toValueMap(loaded?.Values?.Cells));
+      setValues(toValueMap(loaded?.Values));
       setDirty(false);
       if (loaded?.DefinitionKey) {
         setSchema(await fetchSchema(loaded.DefinitionKey, loaded.DefinitionVersion));

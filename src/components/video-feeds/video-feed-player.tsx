@@ -4,8 +4,8 @@ import { useColorScheme } from 'nativewind';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Image, Modal, Share, StyleSheet } from 'react-native';
-import WebView from 'react-native-webview';
 
+import WebView from '@/components/common/content-webview';
 import { Box } from '@/components/ui/box';
 import { Button, ButtonIcon, ButtonText } from '@/components/ui/button';
 import { Heading } from '@/components/ui/heading';
