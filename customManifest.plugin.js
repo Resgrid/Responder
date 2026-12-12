@@ -2,7 +2,34 @@ const { withAndroidManifest, AndroidConfig } = require('@expo/config-plugins');
 
 const SERVICE_NAME = 'app.notifee.core.ForegroundService';
 
-const withForegroundService = (config) => {
+// Schemes src/lib/navigation.ts probes with Linking.canOpenURL before handing directions to a navigation
+// app. Android 11+ answers false for any scheme the manifest does not declare in <queries>, even when the
+// app is installed. (iOS declares the same schemes in LSApplicationQueriesSchemes in app.config.ts.)
+const NAVIGATION_QUERY_SCHEMES = ['waze'];
+
+/** Adds a VIEW-intent <queries> entry for each navigation scheme the manifest does not declare yet. */
+const addNavigationAppQueries = (manifest) => {
+  manifest.manifest.queries = manifest.manifest.queries || [];
+  if (manifest.manifest.queries.length === 0) {
+    manifest.manifest.queries.push({});
+  }
+
+  const declaresScheme = (scheme) => manifest.manifest.queries.some((query) => (query.intent || []).some((intent) => (intent.data || []).some((data) => data?.$?.['android:scheme'] === scheme)));
+
+  const queries = manifest.manifest.queries[0];
+  queries.intent = queries.intent || [];
+  for (const scheme of NAVIGATION_QUERY_SCHEMES) {
+    if (!declaresScheme(scheme)) {
+      queries.intent.push({
+        action: [{ $: { 'android:name': 'android.intent.action.VIEW' } }],
+        data: [{ $: { 'android:scheme': scheme } }],
+      });
+    }
+  }
+  return manifest;
+};
+
+const withForegroundService = (config, { allowCleartextTraffic = false } = {}) => {
   return withAndroidManifest(config, async (config) => {
     const manifest = config.modResults;
 
@@ -10,10 +37,15 @@ const withForegroundService = (config) => {
       manifest.manifest.$['xmlns:tools'] = 'http://schemas.android.com/tools';
     }
 
+    addNavigationAppQueries(manifest);
+
     const mainApplication = AndroidConfig.Manifest.getMainApplicationOrThrow(manifest);
 
-    // Allow cleartext HTTP traffic for dev server connectivity (required for targetSdk 35+)
-    mainApplication.$['android:usesCleartextTraffic'] = 'true';
+    // Cleartext HTTP only in development builds (local API servers). Every other build is https-only so the
+    // password grant and bearer tokens never leave the device unencrypted. Set explicitly, not just omitted, so a
+    // prebuild that reuses an existing android/ dir drops an earlier 'true'. Debug builds still reach Metro: the
+    // debug source-set manifest allows cleartext and overrides this one.
+    mainApplication.$['android:usesCleartextTraffic'] = allowCleartextTraffic ? 'true' : 'false';
 
     // Disable adb/cloud backup of app data (PII, tokens)
     mainApplication.$['android:allowBackup'] = 'false';
@@ -41,3 +73,4 @@ const withForegroundService = (config) => {
 };
 
 module.exports = withForegroundService;
+module.exports.addNavigationAppQueries = addNavigationAppQueries;

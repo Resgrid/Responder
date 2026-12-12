@@ -1,4 +1,3 @@
-import type { AxiosError } from 'axios';
 import * as SecureStore from 'expo-secure-store';
 import base64 from 'react-native-base64';
 import { create } from 'zustand';
@@ -12,7 +11,9 @@ import type { ApprovalRequestData, MfaChallenge, TotpSetupData } from '@/lib/mfa
 import { clearAllAppData, LOGOUT_PRESERVED_STORAGE_KEYS } from '@/lib/storage/clear-all-data';
 
 import { externalTokenRequest, loginRequest, refreshTokenRequest } from '../../lib/auth/api';
+import { isLoginErrorCode, type LoginFailure } from '../../lib/auth/login-errors';
 import { runSignOutHooks } from '../../lib/auth/sign-out-hooks';
+import { isRefreshCredentialRejection } from '../../lib/auth/token-refresh';
 import type { AuthResponse, AuthStatus, ExternalTokenCredentials, LoginCredentials } from '../../lib/auth/types';
 import { type ProfileModel } from '../../lib/auth/types';
 import { getAuth } from '../../lib/auth/utils';
@@ -41,32 +42,10 @@ export const PENDING_SAML_STATE_KEY = 'pending_saml_state';
 // never the persisted store) so the OTP prompt can retry the same IdP token with a code.
 let pendingSsoMfaCredentials: ExternalTokenCredentials | null = null;
 
-// Helper function to determine if a refresh error is transient (network issues, rate limiting, etc.)
-// Transient errors should not force logout as they might resolve on retry
-const isTransientRefreshError = (error: unknown): boolean => {
-  if (error instanceof Error && 'response' in error) {
-    const axiosError = error as AxiosError;
-    const status = axiosError.response?.status;
-
-    // Transient errors that might resolve on retry
-    return (
-      status === 429 || // Rate limited
-      status === 503 || // Service unavailable
-      status === 502 || // Bad gateway
-      status === 504 || // Gateway timeout
-      !status // Network errors (no response)
-    );
-  }
-
-  // Network errors or other non-HTTP errors are typically transient
-  // Check for common network error indicators
-  if (error instanceof Error) {
-    const errorMessage = error.message.toLowerCase();
-    return errorMessage.includes('network') || errorMessage.includes('timeout') || errorMessage.includes('econnrefused') || errorMessage.includes('enotfound') || errorMessage.includes('socket');
-  }
-
-  return false;
-};
+// Log out only when the token endpoint explicitly rejected the refresh token (a 400/401 invalid_grant). Everything
+// else — offline, timeouts, 5xx, 429, other OAuth errors, non-HTTP errors — is transient and keeps the session, so a
+// server outage never signs every responder out at once.
+const isTransientRefreshError = (error: unknown): boolean => !isRefreshCredentialRejection(error);
 
 let refreshAccessTokenInFlight: Promise<void> | null = null;
 
@@ -78,6 +57,8 @@ interface AuthState {
   refreshTokenObtainedAt: number | null;
   status: AuthStatus;
   error: string | null;
+  /** The last failed password sign-in, with what the guidance needs beyond its code (a lockout's minutes). Never persisted. */
+  loginFailure: LoginFailure | null;
   profile: ProfileModel | null;
   userId: string | null;
   isFirstTime: boolean;
@@ -172,6 +153,7 @@ const useAuthStore = create<AuthState>()(
       refreshTokenObtainedAt: null,
       status: 'idle',
       error: null,
+      loginFailure: null,
       profile: null,
       userId: null,
       isFirstTime: true,
@@ -180,7 +162,9 @@ const useAuthStore = create<AuthState>()(
       pendingRecoveryCodes: null,
       login: async (credentials: LoginCredentials) => {
         try {
-          set({ status: 'loading' });
+          // A new attempt drops the last password failure; a second-factor error (invalid_totp) stays for the prompt
+          // that shows it while the code is checked.
+          set({ status: 'loading', loginFailure: null, ...(isLoginErrorCode(get().error) ? { error: null } : {}) });
           const response = await loginRequest(credentials);
 
           if (response.successful) {
@@ -188,7 +172,6 @@ const useAuthStore = create<AuthState>()(
             if (!idToken) {
               logger.error({
                 message: 'No ID token received during login',
-                context: { username: credentials.username },
               });
               throw new Error('No ID token received');
             }
@@ -196,7 +179,6 @@ const useAuthStore = create<AuthState>()(
             if (tokenParts.length < 3 || !tokenParts[1]) {
               logger.error({
                 message: 'Invalid ID token format during login',
-                context: { username: credentials.username },
               });
               throw new Error('Invalid ID token format');
             }
@@ -245,7 +227,7 @@ const useAuthStore = create<AuthState>()(
             // login() again with otpCode. Credentials are never retained here.
             logger.info({
               message: 'Login requires two-factor verification',
-              context: { username: credentials.username, invalidOtp: !!response.invalidOtp },
+              context: { invalidOtp: !!response.invalidOtp },
             });
             set({
               status: 'mfaRequired',
@@ -255,11 +237,13 @@ const useAuthStore = create<AuthState>()(
           } else {
             logger.error({
               message: 'Login failed - unsuccessful response',
-              context: { username: credentials.username, message: response.message },
+              context: { message: response.message },
             });
+            const failure = response.failure ?? { code: 'login_failed' };
             set({
               status: 'error',
-              error: response.message,
+              error: failure.code,
+              loginFailure: failure,
             });
           }
         } catch (error) {
@@ -270,9 +254,11 @@ const useAuthStore = create<AuthState>()(
               error: error instanceof Error ? error.message : 'Unknown error',
             },
           });
+          // An unreadable token response is the server's fault, not the member's; the detail stays in the log.
           set({
             status: 'error',
-            error: error instanceof Error ? error.message : 'Login failed',
+            error: 'login_failed',
+            loginFailure: { code: 'login_failed' },
           });
         }
       },
@@ -491,6 +477,7 @@ const useAuthStore = create<AuthState>()(
           refreshTokenObtainedAt: null,
           status: 'signedOut',
           error: null,
+          loginFailure: null,
           profile: null,
           isFirstTime: false,
           userId: null,
@@ -787,11 +774,27 @@ const useAuthStore = create<AuthState>()(
     {
       name: 'auth-storage',
       storage: createJSONStorage(() => zustandStorage),
-      // A pending sign-in and recovery codes shown once are never written to storage.
-      partialize: ({ mfaChallenge: _mfaChallenge, pendingRecoveryCodes: _pendingRecoveryCodes, ...persisted }) => persisted,
+      // A pending sign-in, recovery codes shown once and the last sign-in failure (its error and reason) are never written
+      // to storage; a failed sign-in restarts signed out.
+      partialize: ({ mfaChallenge: _mfaChallenge, pendingRecoveryCodes: _pendingRecoveryCodes, loginFailure: _loginFailure, error: _error, ...persisted }) => ({
+        ...persisted,
+        status: persisted.status === 'error' ? 'signedOut' : persisted.status,
+      }),
       // The pending SSO exchange and the login transaction live in module memory and die with the process, so a
-      // rehydrated pending state would open a prompt with nothing to finish. Force them back.
-      merge: (persisted, current) => ({ ...current, ...(persisted as Partial<AuthState>), isSsoMfaPending: false, mfaChallenge: null, pendingRecoveryCodes: null }),
+      // rehydrated pending state would open a prompt with nothing to finish. Force them back, and drop a failed sign-in an
+      // older build stored without its reason.
+      merge: (persisted, current) => {
+        const restored = persisted as Partial<AuthState>;
+        return {
+          ...current,
+          ...restored,
+          ...(restored?.status === 'error' ? { status: 'signedOut' as const } : {}),
+          error: null,
+          isSsoMfaPending: false,
+          mfaChallenge: null,
+          pendingRecoveryCodes: null,
+        };
+      },
     }
   )
 );
